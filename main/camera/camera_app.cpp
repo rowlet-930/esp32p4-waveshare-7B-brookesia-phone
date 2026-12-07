@@ -93,30 +93,30 @@ bool CameraApp::run()
         lv_obj_align(_canvas, LV_ALIGN_CENTER, 0, 18);
     }
     _status = lv_label_create(screen);
-    lv_obj_set_style_text_font(_status, &lv_font_source_han_sans_sc_16_cjk, 0);
+    lv_obj_set_style_text_font(_status, &phone_settings_font, 0);
     lv_obj_set_style_text_color(_status, lv_color_white(), 0);
     lv_obj_center(_status);
 
     _network = lv_label_create(screen);
-    lv_obj_set_style_text_font(_network, &lv_font_source_han_sans_sc_16_cjk, 0);
+    lv_obj_set_style_text_font(_network, &phone_settings_font, 0);
     lv_obj_set_style_text_color(_network, lv_color_white(), 0);
-    lv_obj_align(_network, LV_ALIGN_TOP_RIGHT, -16, 20);
+    lv_obj_align(_network, LV_ALIGN_TOP_RIGHT, -16, 18);
     lv_label_set_text(_network, "");
     _photo_button = lv_button_create(screen);
-    lv_obj_set_size(_photo_button, 150, 42);
-    lv_obj_align(_photo_button, LV_ALIGN_BOTTOM_MID, -85, -8);
+    lv_obj_set_size(_photo_button, 160, 44);
+    lv_obj_align(_photo_button, LV_ALIGN_BOTTOM_MID, -90, -8);
     auto *photo_text = lv_label_create(_photo_button);
-    lv_obj_set_style_text_font(photo_text, &lv_font_source_han_sans_sc_16_cjk, 0);
+    lv_obj_set_style_text_font(photo_text, &phone_settings_font, 0);
     lv_label_set_text(photo_text, "拍照到 TF");
     lv_obj_center(photo_text);
     lv_obj_add_event_cb(_photo_button, [](lv_event_t *) {
         camera_media_take_photo();
     }, LV_EVENT_CLICKED, this);
     _record_button = lv_button_create(screen);
-    lv_obj_set_size(_record_button, 150, 42);
-    lv_obj_align(_record_button, LV_ALIGN_BOTTOM_MID, 85, -8);
+    lv_obj_set_size(_record_button, 160, 44);
+    lv_obj_align(_record_button, LV_ALIGN_BOTTOM_MID, 90, -8);
     _record_text = lv_label_create(_record_button);
-    lv_obj_set_style_text_font(_record_text, &lv_font_source_han_sans_sc_16_cjk, 0);
+    lv_obj_set_style_text_font(_record_text, &phone_settings_font, 0);
     lv_label_set_text(_record_text, "开始录像");
     lv_obj_center(_record_text);
     lv_obj_add_event_cb(_record_button, [](lv_event_t *) {
@@ -126,9 +126,9 @@ bool CameraApp::run()
         else camera_media_record_start();
     }, LV_EVENT_CLICKED, this);
     _media_status = lv_label_create(screen);
-    lv_obj_set_style_text_font(_media_status, &lv_font_source_han_sans_sc_16_cjk, 0);
+    lv_obj_set_style_text_font(_media_status, &phone_settings_font, 0);
     lv_obj_set_style_text_color(_media_status, lv_color_white(), 0);
-    lv_obj_set_width(_media_status, 270);
+    lv_obj_set_width(_media_status, 310);
     lv_obj_align(_media_status, LV_ALIGN_BOTTOM_LEFT, 12, -10);
     lv_label_set_text(_media_status, "照片 1080p\n录像 640×480 / 无声 AVI");
     return resume();
