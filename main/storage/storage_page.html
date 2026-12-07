@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>文件管理 · P4 设备管理</title>
+    <link rel="stylesheet" href="/ui.css">
+</head>
+<body>
+<header class="sitebar">
+    <div class="sitebar-inner">
+        <a class="brand" href="/"><span class="brand-mark">P4</span>设备管理</a>
+        <nav aria-label="主导航">
+            <a href="/">固件管理</a>
+            <a href="/storage" aria-current="page">文件管理</a>
+        </nav>
+    </div>
+</header>
+<main class="shell" id="storage-manager">
+    <div class="heading"><h1>文件管理</h1><p>在机内存储和 TF 卡之间切换，直接上传、打开或下载文件。</p></div>
+    <div class="storage-layout">
+        <aside class="card storage-sidebar" aria-label="存储位置">
+            <h2>存储位置</h2>
+            <div class="volume-list">
+                <button type="button" class="volume-button" data-volume="internal" aria-pressed="true">
+                    <span class="drive-icon"></span>机内存储
+                </button>
+                <button type="button" class="volume-button" data-volume="sd" aria-pressed="false">
+                    <span class="drive-icon"></span>TF 卡
+                </button>
+            </div>
+            <div class="capacity">
+                <div id="file-space" class="status" role="status">正在读取容量…</div>
+                <progress id="file-capacity" max="100" value="0" aria-label="已用容量"></progress>
+            </div>
+        </aside>
+
+        <div class="storage-content">
+            <section class="card dropzone" id="dropzone" aria-labelledby="drop-title">
+                <div class="upload-mark" aria-hidden="true">↑</div>
+                <div class="drop-copy">
+                    <h2 id="drop-title">拖放文件或文件夹</h2>
+                    <p class="subtitle" id="upload-target"></p>
+                </div>
+                <div class="drop-actions">
+                    <button type="button" class="primary" id="choose-files" disabled>选择文件</button>
+                    <button type="button" id="choose-folder" disabled>选择文件夹</button>
+                </div>
+                <input id="file-input" type="file" multiple hidden>
+                <input id="folder-input" type="file" webkitdirectory multiple hidden>
+            </section>
+            <div class="card transfer" id="transfer" hidden>
+                <progress id="file-progress" max="100" value="0" aria-label="传输进度"></progress>
+                <p class="status" id="file-status" role="status"></p>
+                <ul id="transfer-errors" hidden></ul>
+            </div>
+
+            <section class="card directory" aria-label="文件列表">
+                <div class="directory-toolbar">
+                    <nav id="file-path" class="breadcrumb" aria-label="当前目录"></nav>
+                    <div class="compact-actions">
+                        <button type="button" id="file-refresh">刷新</button>
+                        <button type="button" id="file-mkdir" disabled>新建文件夹</button>
+                    </div>
+                </div>
+                <div class="file-columns" aria-hidden="true"><span>名称</span><span>大小</span><span>操作</span></div>
+                <ul id="file-list"></ul>
+                <div class="list-empty" id="empty-state" role="status">正在读取目录…</div>
+                <div class="directory-footer">
+                    <span id="page-caption">第 1 页</span>
+                    <div class="compact-actions">
+                        <button type="button" id="file-prev" disabled>上一页</button>
+                        <button type="button" id="file-next" disabled>下一页</button>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+</main>
+<dialog id="file-dialog">
+    <form method="dialog" class="dialog-form">
+        <h2 id="dialog-title"></h2>
+        <p class="subtitle" id="dialog-message" hidden></p>
+        <label class="field" id="dialog-field" hidden>名称 <input id="dialog-name" type="text" maxlength="255"></label>
+        <div class="compact-actions">
+            <button value="cancel" formnovalidate>取消</button>
+            <button value="ok" class="primary" id="dialog-submit">确定</button>
+        </div>
+    </form>
+</dialog>
+<script>
+    const $ = selector => document.querySelector(selector);
+    const volumes = [...document.querySelectorAll('[data-volume]')];
+    const volumeNames = {internal: '机内存储', sd: 'TF 卡'};
+    const dropzone = $('#dropzone');
+    const fileList = $('#file-list');
+    const fileStatus = $('#file-status');
+    const input = $('#file-input');
+    const folderInput = $('#folder-input');
+    const encoder = new TextEncoder();
+    let volume = 'internal';
+    let directory = '';
+    let page = 0;
+    let hasNext = false;
+    let listed = false;
+    let busy = false;
+    let dragDepth = 0;
+
+    function encodePath(value, maximum = 1024) {
+        const bytes = encoder.encode(value);
+        if (bytes.length > maximum) throw new Error('路径或文件名过长。');
+        return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+    }
+
+    function fileURL(path = directory, options = {}, download = false) {
+        const query = new URLSearchParams({v: volume, p: encodePath(path), ...options});
+        return (download ? '/api/files/download?' : '/api/files?') + query;
+    }
+
+    function joined(parent, name) {
+        return parent ? parent + '/' + name : name;
+    }
+
+    function splitPath(path) {
+        const slash = path.lastIndexOf('/');
+        return [path.slice(0, Math.max(slash, 0)), path.slice(slash + 1)];
+    }
+
+    function formatSize(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        for (const unit of ['KiB', 'MiB', 'GiB', 'TiB']) {
+            bytes /= 1024;
+            if (bytes < 1024 || unit === 'TiB') return bytes.toFixed(1) + ' ' + unit;
+        }
+    }
+
+    function showStatus(message, progress, errors = []) {
+        const transfer = $('#transfer');
+        transfer.hidden = !message;
+        const meter = $('#file-progress');
+        meter.hidden = progress === undefined;
+        meter.value = progress ?? 0;
+        fileStatus.textContent = message;
+        const list = $('#transfer-errors');
+        list.replaceChildren();
+        list.hidden = errors.length === 0;
+        for (const error of errors.slice(0, 6)) {
+            const item = document.createElement('li');
+            item.textContent = error;
+            list.append(item);
+        }
+        if (errors.length > 6) {
+            const item = document.createElement('li');
+            item.textContent = '另有 ' + (errors.length - 6) + ' 项失败。';
+            list.append(item);
+        }
+    }
+
+    function updateControls() {
+        for (const button of volumes) {
+            button.disabled = busy;
+            button.setAttribute('aria-pressed', String(button.dataset.volume === volume));
+        }
+        $('#file-refresh').disabled = busy;
+        for (const id of ['choose-files', 'choose-folder', 'file-mkdir']) {
+            $('#' + id).disabled = busy || !listed;
+        }
+        $('#file-prev').disabled = busy || !listed || page === 0;
+        $('#file-next').disabled = busy || !listed || !hasNext;
+        $('#storage-manager').setAttribute('aria-busy', String(busy));
+        dropzone.classList.toggle('unavailable', !listed);
+    }
+
+    function actionButton(text, callback, className = '') {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = text;
+        button.className = className;
+        button.addEventListener('click', () => { if (!busy) callback(); });
+        return button;
+    }
+
+    function fileLink(text, path, preview) {
+        const link = document.createElement('a');
+        link.className = 'button';
+        link.textContent = text;
+        try {
+            link.href = fileURL(path, preview ? {view: '1'} : {}, true);
+            if (preview) {
+                link.target = '_blank';
+                link.rel = 'noopener';
+            }
+        } catch (error) {
+            link.title = error.message;
+        }
+        return link;
+    }
+
+    function renderBreadcrumb() {
+        const breadcrumb = $('#file-path');
+        const pieces = directory ? directory.split('/') : [];
+        breadcrumb.replaceChildren(actionButton(volumeNames[volume], () => openDirectory(''), 'crumb'));
+        for (let index = 0; index < pieces.length; ++index) {
+            const separator = document.createElement('span');
+            separator.textContent = '/';
+            separator.setAttribute('aria-hidden', 'true');
+            breadcrumb.append(separator);
+            const path = pieces.slice(0, index + 1).join('/');
+            breadcrumb.append(actionButton(pieces[index], () => openDirectory(path), 'crumb'));
+        }
+        breadcrumb.lastElementChild.setAttribute('aria-current', 'location');
+        $('#upload-target').textContent = '保存到 ' + volumeNames[volume] + ' /' + directory;
+    }
+
+    function ask({title, message, value, label, danger}) {
+        const dialog = $('#file-dialog');
+        const name = $('#dialog-name');
+        const button = $('#dialog-submit');
+        $('#dialog-title').textContent = title;
+        $('#dialog-message').hidden = !message;
+        $('#dialog-message').textContent = message || '';
+        $('#dialog-field').hidden = value === undefined;
+        name.required = value !== undefined;
+        name.value = value ?? '';
+        button.textContent = label;
+        button.classList.toggle('remove-confirm', Boolean(danger));
+        dialog.returnValue = '';
+        dialog.showModal();
+        if (value !== undefined) {
+            name.focus();
+            name.select();
+        }
+        return new Promise(resolve => dialog.addEventListener('close', () => {
+            resolve(dialog.returnValue === 'ok' ? (value === undefined ? true : name.value) : null);
+        }, {once: true}));
+    }
+
+    function renderEntries(entries) {
+        fileList.replaceChildren();
+        for (const entry of entries) {
+            const path = joined(directory, entry.name);
+            const row = document.createElement('li');
+            const title = document.createElement('div');
+            title.className = 'file-name';
+            const symbol = document.createElement('span');
+            symbol.className = entry.directory ? 'entry-icon folder-icon' : 'entry-icon document-icon';
+            symbol.setAttribute('aria-hidden', 'true');
+            title.append(symbol);
+            const actions = document.createElement('div');
+            actions.className = 'file-actions compact-actions';
+            if (entry.directory) {
+                title.append(actionButton(entry.name, () => openDirectory(path), 'folder-link'));
+            } else {
+                const name = document.createElement('span');
+                name.textContent = entry.name;
+                title.append(name);
+                if (/\.(txt|csv|log|json|png|jpe?g|webp|gif|bmp|mp3|wav|mp4)$/i.test(entry.name)) {
+                    actions.append(fileLink('打开', path, true));
+                }
+                actions.append(fileLink('下载', path, false));
+            }
+            const details = document.createElement('span');
+            details.className = 'file-meta';
+            details.textContent = entry.directory ? '文件夹' : entry.size === undefined ? '—' : formatSize(entry.size);
+            actions.append(actionButton('重命名', async () => {
+                const renamed = await ask({title: '重命名', value: entry.name, label: '保存'});
+                if (renamed && renamed !== entry.name) changeFile('rename', path, renamed);
+            }));
+            actions.append(actionButton('删除', async () => {
+                const allowed = await ask({
+                    title: '删除文件', label: '删除', danger: true,
+                    message: '要删除「' + entry.name + '」吗？' + (entry.directory ? '仅可删除空文件夹。' : '')
+                });
+                if (allowed) changeFile('delete', path);
+            }, 'danger'));
+            row.append(title, details, actions);
+            fileList.append(row);
+        }
+    }
+
+    async function requestError(response) {
+        const error = new Error((await response.text()).trim() || '请求失败。');
+        error.status = response.status;
+        return error;
+    }
+
+    async function refreshFiles() {
+        listed = false;
+        hasNext = false;
+        fileList.replaceChildren();
+        $('#empty-state').hidden = false;
+        $('#empty-state').textContent = '正在读取目录…';
+        renderBreadcrumb();
+        try {
+            const response = await fetch(fileURL(directory, {page}), {cache: 'no-store'});
+            if (!response.ok) throw await requestError(response);
+            const result = await response.json();
+            page = result.page;
+            hasNext = result.has_next;
+            listed = true;
+            $('#file-space').textContent = '剩余 ' + formatSize(result.free_bytes) + ' / ' + formatSize(result.total_bytes);
+            $('#file-capacity').value = result.total_bytes ? 100 * (1 - result.free_bytes / result.total_bytes) : 0;
+            $('#page-caption').textContent = '第 ' + (page + 1) + ' 页';
+            $('#empty-state').hidden = result.entries.length > 0;
+            $('#empty-state').textContent = '这个目录是空的。';
+            renderEntries(result.entries);
+        } catch (error) {
+            $('#empty-state').textContent = error.message;
+            $('#file-space').textContent = '容量不可用';
+            $('#file-capacity').value = 0;
+            throw error;
+        }
+    }
+
+    async function runAction(action) {
+        if (busy) return;
+        busy = true;
+        updateControls();
+        try {
+            await action();
+        } catch (error) {
+            showStatus(error.message);
+        } finally {
+            busy = false;
+            updateControls();
+        }
+    }
+
+    function openDirectory(path, nextPage = 0) {
+        return runAction(async () => {
+            directory = path;
+            page = nextPage;
+            showStatus('');
+            await refreshFiles();
+        });
+    }
+
+    async function postChange(action, path, name) {
+        const headers = {'X-Storage-Request': '1'};
+        if (name !== undefined) headers['X-File-Name'] = encodePath(name, 255);
+        const response = await fetch(fileURL(path, {a: action}), {method: 'POST', headers});
+        if (!response.ok) throw await requestError(response);
+    }
+
+    function changeFile(action, path, name) {
+        return runAction(async () => {
+            await postChange(action, path, name);
+            await refreshFiles();
+            showStatus(action === 'delete' ? '已删除。' : '已保存。');
+        });
+    }
+
+    function uploadFile(parent, name, file, onProgress) {
+        return new Promise((resolve, reject) => {
+            const upload = new XMLHttpRequest();
+            upload.open('POST', fileURL(parent, {a: 'upload'}));
+            upload.setRequestHeader('Content-Type', 'application/octet-stream');
+            upload.setRequestHeader('X-Storage-Request', '1');
+            upload.setRequestHeader('X-File-Name', encodePath(name, 255));
+            upload.upload.onprogress = event => {
+                if (event.lengthComputable && event.total) onProgress(event.loaded / event.total);
+            };
+            upload.onload = () => {
+                if (upload.status === 200) resolve();
+                else {
+                    const error = new Error(upload.responseText || '上传失败。');
+                    error.status = upload.status;
+                    reject(error);
+                }
+            };
+            upload.onerror = () => reject(new Error('连接中断，未收到设备的保存确认。'));
+            upload.onabort = () => reject(new Error('上传已取消。'));
+            upload.send(file);
+        });
+    }
+
+    function pickerPlan(files) {
+        const plan = {dirs: new Set(), files: [], errors: []};
+        for (const file of files) {
+            const path = file.webkitRelativePath || file.name;
+            const parts = path.split('/');
+            let parent = '';
+            for (const name of parts.slice(0, -1)) {
+                parent = joined(parent, name);
+                plan.dirs.add(parent);
+            }
+            plan.files.push({path, file});
+        }
+        return plan;
+    }
+
+    async function dropPlan(items) {
+        const plan = {dirs: new Set(), files: [], errors: []};
+        async function walk(entry, parent) {
+            const path = joined(parent, entry.name);
+            try {
+                if (entry.isDirectory) {
+                    plan.dirs.add(path);
+                    const reader = entry.createReader();
+                    for (;;) {
+                        const children = await new Promise((ok, error) => reader.readEntries(ok, error));
+                        if (!children.length) break;
+                        for (const child of children) await walk(child, path);
+                    }
+                } else if (entry.isFile) {
+                    const file = await new Promise((ok, error) => entry.file(ok, error));
+                    plan.files.push({path, file});
+                }
+            } catch (error) {
+                plan.errors.push(path + ' · ' + (error.message || '无法读取'));
+            }
+        }
+        for (const item of items) {
+            if (item.entry) await walk(item.entry, '');
+            else if (item.file) plan.files.push({path: item.file.name, file: item.file});
+        }
+        return plan;
+    }
+
+    function transferBatch(collect) {
+        if (!listed || busy) return;
+        runAction(async () => {
+            showStatus('正在读取选择的项目…', 0);
+            const plan = await collect();
+            const total = plan.dirs.size + plan.files.length;
+            if (!total) {
+                showStatus('没有可上传的文件或目录。', undefined, plan.errors);
+                return;
+            }
+            let done = 0;
+            let uploaded = 0;
+            let skipped = 0;
+            let folders = 0;
+            const blocked = new Set();
+            const errors = [...plan.errors];
+            const progress = (path, fraction = 0) =>
+                showStatus('正在处理 ' + (done + 1) + ' / ' + total + ' · ' + path, 100 * (done + fraction) / total);
+
+            for (const path of plan.dirs) {
+                const [parent, name] = splitPath(path);
+                progress(path);
+                try {
+                    if (blocked.has(parent)) throw new Error('上级目录不可用。');
+                    encodePath(joined(directory, path));
+                    await postChange('ensure-dir', joined(directory, parent), name);
+                    ++folders;
+                } catch (error) {
+                    blocked.add(path);
+                    errors.push(path + ' · ' + error.message);
+                }
+                ++done;
+            }
+            for (const {path, file} of plan.files) {
+                const [parent, name] = splitPath(path);
+                progress(path);
+                try {
+                    if (blocked.has(parent)) throw new Error('上级目录不可用。');
+                    const probe = await fetch(fileURL(joined(directory, path), {a: 'probe'}), {cache: 'no-store'});
+                    if (probe.ok) {
+                        ++skipped;
+                    } else {
+                        if (probe.status !== 404) throw await requestError(probe);
+                        await uploadFile(joined(directory, parent), name, file, fraction => progress(path, fraction));
+                        ++uploaded;
+                    }
+                } catch (error) {
+                    if (error.status === 409) ++skipped;
+                    else errors.push(path + ' · ' + error.message);
+                }
+                ++done;
+            }
+            const summary = '已上传 ' + uploaded + ' 个文件' +
+                (folders ? '，处理 ' + folders + ' 个目录' : '') +
+                (skipped ? '，跳过 ' + skipped + ' 个同名项目' : '') +
+                (errors.length ? '，' + errors.length + ' 项失败' : '') + '。';
+            try {
+                await refreshFiles();
+            } catch (error) {
+                errors.push('刷新目录 · ' + error.message);
+            }
+            showStatus(summary, 100, errors);
+        });
+    }
+
+    for (const button of volumes) {
+        button.addEventListener('click', () => {
+            if (button.dataset.volume === volume) return;
+            volume = button.dataset.volume;
+            openDirectory('');
+        });
+    }
+    $('#file-refresh').addEventListener('click', () => openDirectory(directory, page));
+    $('#file-prev').addEventListener('click', () => openDirectory(directory, page - 1));
+    $('#file-next').addEventListener('click', () => openDirectory(directory, page + 1));
+    $('#file-mkdir').addEventListener('click', async () => {
+        const name = await ask({title: '新建文件夹', value: '', label: '创建'});
+        if (name) changeFile('mkdir', directory, name);
+    });
+    $('#choose-files').addEventListener('click', () => input.click());
+    $('#choose-folder').addEventListener('click', () => folderInput.click());
+    for (const picker of [input, folderInput]) {
+        picker.addEventListener('change', () => {
+            const files = [...picker.files];
+            picker.value = '';
+            if (files.length) transferBatch(() => pickerPlan(files));
+        });
+    }
+
+    const isFileDrag = event => [...event.dataTransfer.types].includes('Files');
+    for (const type of ['dragover', 'drop']) {
+        window.addEventListener(type, event => { if (isFileDrag(event)) event.preventDefault(); });
+    }
+    dropzone.addEventListener('dragenter', event => {
+        if (!isFileDrag(event) || busy || !listed) return;
+        event.preventDefault();
+        ++dragDepth;
+        dropzone.classList.add('drag-active');
+    });
+    dropzone.addEventListener('dragover', event => {
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = listed && !busy ? 'copy' : 'none';
+    });
+    dropzone.addEventListener('dragleave', () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (!dragDepth) dropzone.classList.remove('drag-active');
+    });
+    dropzone.addEventListener('drop', event => {
+        dragDepth = 0;
+        dropzone.classList.remove('drag-active');
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        const items = [...event.dataTransfer.items].filter(item => item.kind === 'file').map(item => ({
+            entry: item.webkitGetAsEntry?.(),
+            file: item.getAsFile()
+        }));
+        if (items.length) transferBatch(() => dropPlan(items));
+        else {
+            const files = [...event.dataTransfer.files];
+            transferBatch(() => pickerPlan(files));
+        }
+    });
+
+    openDirectory('');
+</script>
+</body>
+</html>

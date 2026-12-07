@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>系统更新 · P4 设备管理</title>
+    <link rel="stylesheet" href="/ui.css">
+</head>
+<body>
+<header class="sitebar">
+    <div class="sitebar-inner">
+        <a class="brand" href="/"><span class="brand-mark">P4</span>设备管理</a>
+        <nav aria-label="主导航">
+            <a href="/" aria-current="page">系统更新</a>
+            <a id="storage-link" href="/storage" hidden>文件管理</a>
+        </nav>
+    </div>
+</header>
+<main class="shell">
+    <div class="heading"><h1>系统更新</h1><p>通过局域网上传 ESP32-P4 应用固件，校验通过后自动重启并验证。</p></div>
+    <div class="firmware-grid">
+        <section class="card firmware-card">
+            <h2>P4 系统更新</h2>
+            <p class="subtitle">上传应用固件（esp_brookesia_demo.bin），P4 将写入备用 OTA 槽并重启。</p>
+            <form id="update" data-require-code="{{require-code}}">
+                <label class="field" id="code-field" hidden>一次性更新码
+                    <input id="code" type="text" disabled required pattern="[0-9a-fA-F]{12}" maxlength="12" autocomplete="off" spellcheck="false">
+                </label>
+                <label class="field">应用固件（esp_brookesia_demo.bin）
+                    <input id="firmware" type="file" accept=".bin" required>
+                </label>
+                <div class="form-actions">
+                    <button id="submit" class="primary" type="submit">上传系统固件</button>
+                    <progress id="progress" max="100" value="0" aria-label="上传进度"></progress>
+                    <p id="status" class="status" role="status"></p>
+                </div>
+            </form>
+        </section>
+    </div>
+</main>
+<script>
+    const form = document.querySelector('#update');
+    const code = document.querySelector('#code');
+    const firmware = document.querySelector('#firmware');
+    const submit = document.querySelector('#submit');
+    const progress = document.querySelector('#progress');
+    const status = document.querySelector('#status');
+    const requireCode = form.dataset.requireCode === 'yes';
+    document.querySelector('#code-field').hidden = !requireCode;
+    code.disabled = !requireCode;
+    if (!requireCode) {
+        document.querySelector('#storage-link').hidden = false;
+        if (location.hash === '#local-storage') location.replace('/storage');
+    }
+
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        const update = new XMLHttpRequest();
+        update.open('POST', '/update');
+        if (requireCode) update.setRequestHeader('X-OTA-Code', code.value.toLowerCase());
+        update.setRequestHeader('Content-Type', 'application/octet-stream');
+        update.timeout = 190000;
+        submit.disabled = true;
+        progress.value = 0;
+        status.textContent = '正在上传，请保持开发板供电。';
+
+        update.upload.onprogress = event => {
+            if (event.lengthComputable) progress.value = event.loaded * 100 / event.total;
+        };
+        update.upload.onload = () => { status.textContent = '设备正在校验固件。'; };
+        update.onload = () => {
+            if (update.status === 200) {
+                status.textContent = '固件校验通过，设备正在重启。';
+                return;
+            }
+            status.textContent = update.responseText;
+            if (requireCode) status.textContent += ' 请在设备上生成新码后重试。';
+            submit.disabled = false;
+        };
+        update.onerror = update.ontimeout = () => {
+            status.textContent = requireCode ? '连接中断或超时。请查看设备状态，再生成新码重试。' :
+                                               '连接中断或超时。请查看设备状态后重试。';
+            submit.disabled = false;
+        };
+        update.send(firmware.files[0]);
+        code.value = '';
+    });
+</script>
+</body>
+</html>

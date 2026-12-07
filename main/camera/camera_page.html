@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>OV5647 · 局域网摄像头</title>
+<style>
+:root{font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;color:#e9eeed;background:#101513;--muted:#98a89f;--line:#2b3730;--accent:#b2edc5}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,a,input,select{touch-action:manipulation}
+main{max-width:1480px;padding:28px 38px 40px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:27px}
+.brand{display:flex;align-items:center;gap:14px}.mark{width:44px;height:44px;border:1px solid #506254;border-radius:13px;display:grid;place-items:center;color:var(--accent)}
+.mark svg{width:26px;height:26px}h1{font-size:23px;font-weight:600;letter-spacing:.2px;margin:0}p{margin:0;color:var(--muted)}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:2px;color:var(--muted)}.connection{display:flex;align-items:center;gap:8px;padding:7px 13px;border:1px solid var(--line);border-radius:24px;font-size:12px}
+.dot{width:7px;height:7px;background:#d4a967;border-radius:50%}.connection.online .dot{background:var(--accent)}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:24px;align-items:start}
+.preview{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#090d0b}.preview-head{height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#171e19;border-bottom:1px solid var(--line)}
+.live{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600}.live:before{content:"";width:6px;height:6px;background:var(--accent);border-radius:50%}
+.resolution{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.viewport{position:relative;aspect-ratio:16/9;display:grid;place-items:center;background:#050806}.viewport img{display:block;width:100%;height:100%;object-fit:contain;position:absolute;inset:0}.placeholder{color:var(--muted);font-size:13px}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 18px;border-top:1px solid var(--line);background:#171e19}
+.actions{display:flex;gap:9px;flex-wrap:wrap}button,.link-btn{border:1px solid #425248;border-radius:8px;padding:8px 14px;background:#26352b;color:#e9eeed;cursor:pointer;text-decoration:none}
+button:hover,.link-btn:hover{background:#354b3c}button:disabled{opacity:.45;cursor:wait}.primary{background:var(--accent);border-color:var(--accent);color:#17261c;font-weight:600}.primary:hover{background:#c8f7d5}
+.text-btn{border-color:transparent;background:transparent;color:var(--muted);padding-left:3px;padding-right:3px}.text-btn:hover{background:transparent;color:#fff}.source-note{font-size:11px;color:var(--muted);text-align:right}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:17px}.stat{padding:17px 19px;border:1px solid var(--line);border-radius:12px;background:#171e19}.stat-label{font-size:11px;letter-spacing:1px;color:var(--muted)}.stat-value{font-size:23px;margin-top:5px;font-variant-numeric:tabular-nums}.stat-value small{font-size:12px;color:var(--muted);margin-left:5px}
+.note{margin:20px 2px 0;font-size:12px;max-width:720px}.endpoints{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.endpoints a{color:var(--accent);text-underline-offset:4px;font-size:12px}
+aside{background:#171e19;border:1px solid var(--line);border-radius:16px;padding:22px}.section-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:18px}.section-title h2{font-size:15px;margin:0;font-weight:600}.section-title span{font-size:11px;color:var(--muted)}
+.group+.group{border-top:1px solid var(--line);margin-top:22px;padding-top:20px}.field{margin-top:17px}.field:first-child{margin-top:0}.field-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}.field label{font-size:12px;color:#cbd7cf}.value{font-size:12px;color:var(--accent);font-variant-numeric:tabular-nums}
+select{width:100%;border:1px solid #435248;border-radius:8px;padding:9px 11px;background:#202b23;color:#f0f4f0;outline:none}select:focus{border-color:var(--accent)}input[type=range]{width:100%;height:20px;margin:0;accent-color:var(--accent);cursor:pointer}
+.form-footer{border-top:1px solid var(--line);margin-top:22px;padding-top:18px}.form-footer .primary{width:100%}.form-status{font-size:11px;min-height:35px;padding-top:10px;color:var(--muted)}.form-status.error{color:#f2b6a5}
+.media-line{padding:11px 18px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);background:#171e19}.media-line.error{color:#f2b6a5}.media-line.recording{color:#f0b3a6}
+button.recording{background:#823f35;border-color:#b56554;color:#fff}.saved-files{display:flex;gap:14px;flex-wrap:wrap;padding:0 18px 12px;background:#171e19}.saved-files a{color:var(--accent);font-size:12px;text-underline-offset:3px}
+footer{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-top:26px;color:#819388;font-size:11px;border-top:1px solid var(--line);padding-top:17px}
+@media(min-width:1200px){main{padding-top:34px}.workspace{grid-template-columns:minmax(0,1fr) 330px;gap:28px}.viewport{min-height:380px}}
+@media(max-width:850px){main{padding:22px 18px}.workspace{grid-template-columns:1fr}aside{max-width:none}.stats{gap:9px}.stat{padding:13px}.stat-value{font-size:20px}.source-note{display:none}h1{font-size:19px}header{align-items:flex-start}.connection{white-space:nowrap;font-size:11px}.brand{gap:10px}.mark{display:none}footer{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 5l1-2h6l1 2h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="4"/></svg></div><div><div class="eyebrow">ESP32-P4 / CAMERA</div><h1>局域网摄像头</h1></div></div>
+ <div class="connection" id="connection"><i class="dot"></i><span id="connection-text">正在连接</span></div>
+</header>
+<div class="workspace">
+ <section aria-label="摄像头画面">
+  <div class="preview">
+   <div class="preview-head"><div class="live" id="live">实时预览</div><div class="resolution" id="resolution-label">OV5647</div></div>
+   <div class="viewport"><span class="placeholder" id="placeholder">正在启动摄像头…</span><img id="video" alt="摄像头实时画面"></div>
+   <div class="toolbar"><div class="actions"><button id="pause" type="button">暂停预览</button><button id="snapshot" type="button">下载画面</button><button id="tf-photo" type="button">拍照到 TF</button><button id="record" type="button">开始录像</button></div><span class="source-note">照片 1080p · 录像 640×480 / 无声 AVI</span></div>
+   <div class="media-line" id="media-status" aria-live="polite">拍照与录像直接保存到 TF 卡，不改变网络预览分辨率。</div>
+   <div class="saved-files"><a id="last-photo" hidden>下载 TF 照片</a><a id="last-video" hidden>下载 TF 录像</a></div>
+  </div>
+  <div class="stats">
+   <div class="stat"><div class="stat-label">设备输出帧率</div><div class="stat-value"><span id="fps-stat">—</span><small>FPS</small></div></div>
+   <div class="stat"><div class="stat-label">当前单帧大小</div><div class="stat-value"><span id="size-stat">—</span><small>KB</small></div></div>
+   <div class="stat"><div class="stat-label">传感器采集</div><div class="stat-value" style="font-size:19px" id="sensor-stat">正在读取</div></div>
+  </div>
+  <p class="note">OV5647 为 500 万像素传感器，本版驱动最高支持 1920 × 1080。网络分辨率来自该采集画面；本机屏幕使用独立的小尺寸预览。提高分辨率、质量或帧率会增加带宽占用。</p>
+  <div class="endpoints"><a href="/stream" target="_blank" rel="noopener">MJPEG 视频地址 ↗</a><a href="/snapshot.jpg" target="_blank" rel="noopener">JPEG 抓图地址 ↗</a><a href="/api/status" target="_blank" rel="noopener">设备状态 / API ↗</a></div>
+ </section>
+ <aside>
+  <form id="settings">
+   <div class="section-title"><h2>画面设置</h2><button class="text-btn" type="button" id="reset">恢复默认</button></div>
+   <div class="group">
+    <div class="field"><div class="field-head"><label for="resolution">输出分辨率</label></div><select id="resolution" disabled><option>读取中…</option></select></div>
+    <div class="field"><div class="field-head"><label for="quality">JPEG 质量</label><output class="value" for="quality" id="quality-value">80</output></div><input id="quality" data-setting="quality" type="range" min="20" max="90" value="80"></div>
+    <div class="field"><div class="field-head"><label for="fps">目标帧率</label><output class="value" for="fps" id="fps-value">10</output></div><input id="fps" data-setting="fps" type="range" min="1" max="15" value="10"></div>
+   </div>
+   <div class="group" id="image-controls"><div class="section-title"><h2>图像调整</h2><span>硬件支持项</span></div><p style="font-size:12px" id="controls-wait">正在读取可调参数…</p></div>
+   <div class="form-footer"><button class="primary" type="submit" id="apply" disabled>应用设置</button><div class="form-status" id="form-status" aria-live="polite">调整后点击应用设置。参数对所有观看端生效。</div></div>
+  </form>
+ </aside>
+</div>
+<footer><span>ESP32-P4 · OV5647 · 局域网视频服务</span><span>设置在设备重启后恢复默认值</span></footer>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const labels = {brightness:'亮度',contrast:'对比度',saturation:'饱和度',hue:'色调',exposure_target:'自动曝光目标'};
+let state=null, dirty=false, sending=false, paused=false, initialized=false, controlsSignature='', reconnect=null;
+let mediaSending=false;
+function message(text,error=false){$('form-status').textContent=text;$('form-status').classList.toggle('error',error);}
+function updateOutputs(){document.querySelectorAll('input[data-setting]').forEach(input=>{const output=$(input.id+'-value');if(output)output.textContent=input.value;});}
+function setForm(settings){
+ $('resolution').value=settings.width+'x'+settings.height;
+ document.querySelectorAll('input[data-setting]').forEach(input=>{if(settings[input.dataset.setting]!==undefined)input.value=settings[input.dataset.setting];});
+ updateOutputs();
+}
+function renderControls(controls){
+ const signature=JSON.stringify(controls);
+ if(signature===controlsSignature)return;
+ controlsSignature=signature;
+ document.querySelectorAll('#image-controls .field').forEach(item=>item.remove());
+ const supported=controls.filter(item=>item.supported);
+ $('controls-wait').hidden=supported.length>0;
+ if(state&&state.ready&&!supported.length)$('controls-wait').textContent='当前驱动未提供图像调整项。';
+ supported.forEach(control=>{
+  const field=document.createElement('div');field.className='field';
+  const head=document.createElement('div');head.className='field-head';
+  const label=document.createElement('label');label.htmlFor=control.key;label.textContent=labels[control.key]||control.key;
+  const output=document.createElement('output');output.id=control.key+'-value';output.className='value';output.htmlFor=control.key;
+  const input=document.createElement('input');input.type='range';input.id=control.key;input.dataset.setting=control.key;
+  input.min=control.min;input.max=control.max;input.step=control.step;input.value=state.settings[control.key];
+  head.append(label,output);field.append(head,input);$('image-controls').append(field);
+ });
+ updateOutputs();
+}
+function render(next){
+ state=next;
+ $('connection').classList.toggle('online',next.ready);
+ $('connection-text').textContent=next.ready?'设备在线':'摄像头启动中';
+ $('resolution-label').textContent=next.settings.width+' × '+next.settings.height+' · MJPEG';
+ $('fps-stat').textContent=next.stream.fps?next.stream.fps.toFixed(1):'—';
+ $('size-stat').textContent=next.stream.jpeg_bytes?(next.stream.jpeg_bytes/1024).toFixed(1):'—';
+ $('sensor-stat').textContent=next.sensor.width?next.sensor.width+' × '+next.sensor.height:'正在启动';
+ if(!initialized){
+  $('resolution').replaceChildren();
+  next.resolutions.forEach(size=>{const option=document.createElement('option');option.value=size.width+'x'+size.height;option.textContent=size.width+' × '+size.height;$('resolution').append(option);});
+  initialized=true;
+ }
+ renderControls(next.controls);
+ if(!dirty&&!sending)setForm(next.settings);
+ $('resolution').disabled=!next.ready||sending;
+ $('apply').disabled=!next.ready||sending;
+ renderMedia(next.media);
+}
+function storedFileURL(file){
+ const encoded=btoa(file).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ return location.protocol+'//'+location.hostname+'/api/files/download?v=sd&p='+encodeURIComponent(encoded);
+}
+function renderMedia(media){
+ if(!media)return;
+ const busy=media.recording==='starting'||media.recording==='stopping';
+ const recording=media.recording==='recording';
+ $('record').textContent=media.recording==='starting'?'准备录像…':media.recording==='stopping'?'正在保存…':recording?'停止录像':'开始录像';
+ $('record').classList.toggle('recording',recording);
+ $('record').disabled=mediaSending||busy;
+ $('tf-photo').disabled=mediaSending||media.photo==='pending'||media.photo==='saving';
+ $('tf-photo').textContent=media.photo==='pending'?'正在拍照…':media.photo==='saving'?'正在保存…':'拍照到 TF';
+ const status=$('media-status');
+ status.classList.toggle('recording',recording);
+ status.classList.toggle('error',media.recording==='error'||media.photo==='error');
+ if(recording){
+  const minutes=String(Math.floor(media.seconds/60)).padStart(2,'0'),seconds=String(media.seconds%60).padStart(2,'0');
+  status.textContent='录像中 '+minutes+':'+seconds+' · '+media.frames+' 帧 · '+media.fps.toFixed(1)+' FPS'+(media.dropped?' · 丢帧 '+media.dropped:'')+(media.photo==='error'?' · '+media.photo_message:media.photo==='saving'?' · 正在保存照片':'');
+ }else{
+  status.textContent=media.recording==='starting'||media.recording==='stopping'?media.video_message:
+   media.photo==='pending'||media.photo==='saving'||media.photo==='error'?media.photo_message:
+   media.recording==='saved'||media.recording==='error'?media.video_message:
+   media.photo==='saved'?media.photo_message:'拍照 1080p，录像 640×480，直接保存到 TF 卡。';
+ }
+ for(const type of ['photo','video']){
+  const link=$('last-'+type), saved=type==='photo'?media.photo==='saved':media.recording==='saved';
+  link.hidden=!saved||!media[type+'_file'];
+  if(saved&&media[type+'_file']){link.href=storedFileURL(media[type+'_file']);link.download=media[type+'_file'].split('/').pop();}
+ }
+}
+async function mediaAction(path){
+ if(mediaSending)return;
+ mediaSending=true;
+ $('record').disabled=$('tf-photo').disabled=true;
+ try{
+  const response=await fetch(path,{method:'POST'});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||'HTTP '+response.status);
+  mediaSending=false;render(result);
+ }catch(error){mediaSending=false;message('TF 操作失败：'+error.message,true);if(state)renderMedia(state.media);}
+}
+$('tf-photo').onclick=()=>mediaAction('/api/photo');
+$('record').onclick=()=>mediaAction(state&&state.media&&state.media.recording==='recording'?'/api/record/stop':'/api/record/start');
+async function readState(){
+ try{
+  const response=await fetch('/api/status',{cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  render(await response.json());
+ }catch(error){$('connection').classList.remove('online');$('connection-text').textContent='连接中断，正在重试';}
+}
+function startVideo(){
+ if(paused)return;
+ clearTimeout(reconnect);
+ $('placeholder').textContent='正在连接视频…';
+ $('video').hidden=false;
+ $('video').src='/stream?t='+Date.now();
+}
+$('video').onload=()=>{$('placeholder').textContent='';};
+$('video').onerror=()=>{if(!paused){$('placeholder').textContent='视频暂不可用，正在重连…';reconnect=setTimeout(startVideo,2000);}};
+$('pause').onclick=()=>{
+ paused=!paused;$('pause').textContent=paused?'继续预览':'暂停预览';$('live').textContent=paused?'预览已暂停':'实时预览';
+ if(paused){clearTimeout(reconnect);$('video').removeAttribute('src');$('video').hidden=true;$('placeholder').textContent='预览已暂停，录像和其他观看端继续运行';}else startVideo();
+};
+$('settings').addEventListener('input',()=>{dirty=true;updateOutputs();message('有未应用的更改。');});
+$('settings').addEventListener('change',()=>{dirty=true;message('有未应用的更改。');});
+async function applySettings(settings){
+ if(sending)return;
+ sending=true;$('apply').disabled=true;$('resolution').disabled=true;message('正在应用设置…');
+ try{
+  const response=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||'HTTP '+response.status);
+  dirty=false;sending=false;render(result);
+  message(response.status===202?'设备正在应用，请稍候…':'设置已应用。');
+ }catch(error){sending=false;message('应用失败：'+error.message,true);if(state)$('apply').disabled=!state.ready;$('resolution').disabled=false;}
+}
+$('settings').onsubmit=event=>{
+ event.preventDefault();
+ const size=$('resolution').value.split('x').map(Number);
+ const settings={width:size[0],height:size[1]};
+ document.querySelectorAll('input[data-setting]').forEach(input=>settings[input.dataset.setting]=Number(input.value));
+ applySettings(settings);
+};
+$('reset').onclick=()=>{if(state&&state.ready){setForm(state.defaults);dirty=true;applySettings(state.defaults);}};
+$('snapshot').onclick=async()=>{
+ $('snapshot').disabled=true;
+ try{
+  const response=await fetch('/snapshot.jpg',{cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const url=URL.createObjectURL(await response.blob());const link=document.createElement('a');link.href=url;
+  link.download='ov5647-'+new Date().toISOString().replace(/[:.]/g,'-')+'.jpg';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  message('图片已保存。');
+ }catch(error){message('抓图失败：'+error.message,true);}finally{$('snapshot').disabled=false;}
+};
+readState().then(startVideo);setInterval(readState,1500);
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+menu "Example Configurations"
+    config EXAMPLE_ENABLE_SD_CARD
+        bool "Enable SD Card"
+        default n
+        help 
+            Enabling this option will initialize the SD card, so the SD card needs to be inserted into the slot. Additionally, if using the Video Player example, an MJPEG format video must be saved on the SD card.
+endmenu
+
+menu "Phone OTA"
+    config PHONE_OTA_REQUIRE_CODE
+        bool "Require a one-time code for Wi-Fi updates"
+        default n
+        help
+            Require a code generated from the device screen. With this option
+            disabled, any client on the same network can upload application firmware.
+endmenu
+
+menu "Phone Wi-Fi"
+    config PHONE_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+        help
+            A fallback 2.4 GHz network to join when Settings has no saved profile.
+            Leave empty to require initial setup from the launcher.
+
+    config PHONE_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+        help
+            Leave empty for an open network. The local configuration is compiled into the firmware.
+endmenu

@@ -1,0 +1,9 @@
+# Name,   Type, SubType, Offset,  Size, Flags
+# Keep the existing NVS, PHY and first app offsets when migrating from factory.
+nvs,      data, nvs,     0x9000,  0x6000,
+phy_init, data, phy,     0xf000,  0x1000,
+ota_0,    app,  ota_0,   0x10000, 8M,
+# Keep boot selection metadata below the 16 MiB boundary.
+otadata,  data, ota,     ,        0x2000,
+ota_1,    app,  ota_1,   ,        8M,
+files,    data, fat,     ,        0xFE0000,
