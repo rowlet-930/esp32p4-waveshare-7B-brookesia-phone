@@ -4,7 +4,7 @@
 
 A feature-rich ESP-Brookesia phone-style multimedia & utility firmware built for the **Waveshare ESP32-P4-WIFI6-Touch-LCD-7B** (1024×600 MIPI DSI + GT911 touch + ESP32-C6 Wi-Fi 6 over SDIO + OV5647 MIPI CSI camera).
 
-Built on **ESP-IDF 5.5+** and **LVGL 9.5.0**.
+Built on **ESP-IDF 5.5.6** and **LVGL 9.5.0**.
 
 ## Features
 
@@ -71,3 +71,6 @@ curl --fail-with-body -H "Content-Type: application/octet-stream" \
 - Custom application code in `main/` is licensed under the **MIT License** (see [LICENSE](LICENSE)).
 - `components/brookesia_core` and `components/brookesia_app_squareline_demo` remain under the **Apache License 2.0** (see `components/brookesia_core/license.txt`).
 - `main/assets/phone_settings_font.c` is derived from Noto Sans SC under the **SIL Open Font License 1.1** (see `main/assets/NotoSansSC-OFL.txt`).
+
+
+Storage performance improvements (TF DMA, HTTP transfers and NOR erase batching) and reproduction steps: [storage performance notes](docs/storage-performance.md). Tested build target: ESP-IDF 5.5.6.

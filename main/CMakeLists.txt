@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS "main.cpp" "wifi_station.c" "settings_app.cpp" "phone_ota.c" "op_guard.c" "assets/phone_settings_font.c"
          "storage/sd_storage.c" "storage/internal_storage.c"
+         "storage/storage_benchmark.cpp" "storage/flash_io_profile.c" "storage/nor_erase_batch.c"
          "storage/file_manager_fs.cpp" "storage/file_manager_app.cpp"
          "audio/music_app.cpp" "audio/music_playback.cpp" "audio/mp3_timeline.cpp" "audio/audio_session.c"
          "audio/recorder_app.cpp" "audio/voice_recording.cpp" "audio/recording_dsp.cpp" "audio/wav_pcm.cpp"
@@ -9,6 +10,9 @@ idf_component_register(
     INCLUDE_DIRS "." "storage" "audio" "camera"
     EMBED_TXTFILES "ota_page.html" "storage/storage_page.html" "web_ui.css" "camera/camera_page.html"
 )
+
+target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=wl_erase_range" "-Wl,--wrap=wl_write"
+                    "-Wl,--wrap=esp_partition_erase_range")
 
 if(NOT CONFIG_ESP_BROOKESIA_SYSTEMS_ENABLE_SPEAKER)
     target_sources(${COMPONENT_LIB} PRIVATE

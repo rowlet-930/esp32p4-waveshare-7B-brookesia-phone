@@ -1,5 +1,7 @@
 #include "file_manager_fs.hpp"
 #include "file_manager_http.h"
+#include "storage_benchmark.h"
+#include "nor_erase_batch.h"
 
 #include <cerrno>
 #include <cinttypes>
@@ -265,6 +267,12 @@ esp_err_t mount_volume(Volume volume)
 const char *store_file(httpd_req_t *request, Volume volume, const std::string &directory,
                        const std::string &name, bool *collision = nullptr)
 {
+    char bulk_header[4] = {};
+    const bool has_bulk_header =
+        httpd_req_get_hdr_value_str(request, "X-NOR-Bulk", bulk_header, sizeof(bulk_header)) == ESP_OK;
+    const bool use_bulk = volume == Volume::Internal &&
+        (has_bulk_header ? std::strcmp(bulk_header, "1") == 0 : request->content_len >= 64 * 1024);
+    NorEraseBatchScope batching(use_bulk);
     uint64_t free_bytes;
     if (esp_vfs_fat_info(root_path(volume), nullptr, &free_bytes) != ESP_OK) {
         return "Could not read available space.";
@@ -281,11 +289,13 @@ const char *store_file(httpd_req_t *request, Volume volume, const std::string &d
     if (errno != ENOENT) {
         return "Could not check the destination filename.";
     }
-    constexpr size_t SD_CHUNK = 4096;
+    constexpr size_t SD_CHUNK = 32 * 1024;
     constexpr size_t FLASH_CHUNK = 16 * 1024;
     const bool to_sd = volume == Volume::Sd;
-    const size_t buffer_size = to_sd ? SD_CHUNK : FLASH_CHUNK;
-    void *memory = heap_caps_malloc(buffer_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    const size_t bulk_size = std::min<size_t>(512 * 1024,
+        std::max<size_t>(FLASH_CHUNK, request->content_len / 4096 * 4096));
+    const size_t buffer_size = to_sd ? SD_CHUNK : use_bulk ? bulk_size : FLASH_CHUNK;
+    void *memory = heap_caps_aligned_alloc(128, buffer_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     std::unique_ptr<char, decltype(&std::free)> buffer(static_cast<char *>(memory), &std::free);
     if (!buffer) {
         return "Out of memory.";
@@ -308,8 +318,8 @@ const char *store_file(httpd_req_t *request, Volume volume, const std::string &d
         }
         remaining -= length;
         buffered += length;
-        // TCP packets are arbitrary sizes. Align most SD writes to whole sectors.
-        if (!to_sd || buffered == buffer_size || remaining == 0) {
+        // TCP packets are arbitrary sizes. Submit full, aligned batches to both volumes.
+        if (buffered == buffer_size || remaining == 0) {
             const auto written = write(output, buffer.get(), buffered);
             if (written < 0 || static_cast<size_t>(written) != buffered) {
                 ESP_LOGW("web_storage", "%s write failed after %zu bytes: errno=%d, written=%d",
@@ -459,7 +469,7 @@ namespace {
 
 extern const char storage_page_start[] asm("_binary_storage_page_html_start");
 constexpr size_t MAX_WEB_PATH_BYTES = 1024;
-constexpr size_t TRANSFER_CHUNK = 4 * 1024;
+constexpr size_t TRANSFER_CHUNK = 16 * 1024;
 
 class StorageLock {
 public:
@@ -862,12 +872,16 @@ esp_err_t download_web_file(httpd_req_t *req)
         return httpd_resp_send(req, nullptr, 0);
     }
 
-    const std::unique_ptr<FILE, decltype(&std::fclose)> input(std::fopen(path.c_str(), "rb"), std::fclose);
-    if (!input || (start && std::fseek(input.get(), static_cast<long>(start), SEEK_SET) != 0)) {
+    struct InputFile {
+        int fd;
+        ~InputFile() { if (fd >= 0) close(fd); }
+    };
+    const InputFile input{open(path.c_str(), O_RDONLY)};
+    if (input.fd < 0 || (start && lseek(input.fd, static_cast<off_t>(start), SEEK_SET) < 0)) {
         return reject_file(req, HTTPD_500_INTERNAL_SERVER_ERROR, "无法读取文件。");
     }
     const std::unique_ptr<char, decltype(&std::free)> buffer(
-        static_cast<char *>(heap_caps_malloc(TRANSFER_CHUNK, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), &std::free);
+        static_cast<char *>(heap_caps_aligned_alloc(128, TRANSFER_CHUNK, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), &std::free);
     if (!buffer) {
         return reject_file(req, HTTPD_500_INTERNAL_SERVER_ERROR, "内存不足。");
     }
@@ -887,8 +901,11 @@ esp_err_t download_web_file(httpd_req_t *req)
     }
     while (count) {
         const size_t wanted = std::min<uint64_t>(count, TRANSFER_CHUNK);
-        const size_t actual = std::fread(buffer.get(), 1, wanted, input.get());
-        if (actual != wanted || httpd_resp_send_chunk(req, buffer.get(), actual) != ESP_OK) {
+        // Keep the aligned request intact down to FatFs/SDMMC; stdio can split
+        // fread into its smaller refill buffer and lose multi-sector DMA.
+        const ssize_t actual = read(input.fd, buffer.get(), wanted);
+        if (actual < 0 || static_cast<size_t>(actual) != wanted ||
+            httpd_resp_send_chunk(req, buffer.get(), actual) != ESP_OK) {
             return ESP_FAIL;
         }
         count -= actual;
@@ -906,6 +923,7 @@ extern "C" esp_err_t file_manager_http_register(httpd_handle_t server)
         {.uri = "/api/files", .method = HTTP_GET, .handler = list_web_files},
         {.uri = "/api/files", .method = HTTP_POST, .handler = change_web_files},
         {.uri = "/api/files/download", .method = HTTP_GET, .handler = download_web_file},
+        {.uri = "/api/storage/benchmark", .method = HTTP_POST, .handler = storage_benchmark_http},
     };
     for (const auto &route : routes) {
         const esp_err_t err = httpd_register_uri_handler(server, &route);

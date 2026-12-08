@@ -1,6 +1,7 @@
 #include "sd_storage.h"
 
 #include <stdlib.h>
+#include <stdio.h>
 #include "bsp/esp-bsp.h"
 #include "diskio_impl.h"
 #include "diskio_sdmmc.h"
@@ -19,20 +20,38 @@ static const char *TAG = "sd_storage";
 static sdmmc_card_t *card;
 static sd_pwr_ctrl_handle_t power;
 static void *dma_buffer;
-enum { CARD_DMA_BUFFER_SIZE = 512, CARD_DMA_ALIGNMENT = 128 };
+static bool card_pins_tuned;
+enum { CARD_DMA_BUFFER_SIZE = 16 * 1024, CARD_DMA_ALIGNMENT = 128 };
 static const gpio_num_t CARD_POWER_ENABLE = GPIO_NUM_45; // Active-low switch on the 7B board.
 
 // The TF socket uses the fixed pins of slot 0. Hosted Wi-Fi uses slot 1.
 static const sdmmc_slot_config_t card_slot = {
     .cd = SDMMC_SLOT_NO_CD,
     .wp = SDMMC_SLOT_NO_WP,
-    .width = 1,
+    .width = 4,
 };
 
-// Route multi-sector I/O through the driver's reusable single-sector DMA buffer.
+// Let aligned requests use DMA directly; bounce other requests in multi-sector groups.
 static bool card_buffer_aligned(int slot, const void *buffer, size_t size)
 {
-    return size <= CARD_DMA_BUFFER_SIZE && sdmmc_host_check_buffer_alignment(slot, buffer, size);
+    return buffer && sdmmc_host_check_buffer_alignment(slot, buffer, size);
+}
+
+static esp_err_t card_transaction(int slot, sdmmc_command_t *command)
+{
+    // The host sets drive strength 3 during slot initialization. On the 7B board
+    // this can corrupt multi-block writes/auto-CMD12 for toggling data patterns.
+    // Apply the board setting after slot init and before the first card command;
+    // leave CLK and the Hosted Wi-Fi slot untouched. See ESP-IDF issue #19361.
+    if (!card_pins_tuned) {
+        const gpio_num_t pins[] = {BSP_SD_D0, BSP_SD_D1, BSP_SD_D2, BSP_SD_D3, BSP_SD_CMD};
+        for (size_t i = 0; i < sizeof(pins) / sizeof(pins[0]); ++i) {
+            esp_err_t err = gpio_set_drive_capability(pins[i], GPIO_DRIVE_CAP_1);
+            if (err != ESP_OK) return err;
+        }
+        card_pins_tuned = true;
+    }
+    return sdmmc_host_do_transaction(slot, command);
 }
 
 static esp_err_t card_host(sdmmc_host_t *host)
@@ -42,8 +61,7 @@ static esp_err_t card_host(sdmmc_host_t *host)
     if (err != ESP_OK) {
         return err;
     }
-    // Reset the card's bus mode across software reboots and remounts.
-    vTaskDelay(pdMS_TO_TICKS(40));
+    card_pins_tuned = false;
     dma_buffer = heap_caps_aligned_alloc(CARD_DMA_ALIGNMENT, CARD_DMA_BUFFER_SIZE,
                                         MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
     if (!card_buffer_aligned(SDMMC_HOST_SLOT_0, dma_buffer, CARD_DMA_BUFFER_SIZE)) {
@@ -70,15 +88,20 @@ static esp_err_t card_host(sdmmc_host_t *host)
         return err;
     }
 
+    // GPIO45 shares VO4 with the card pins, so power the IO group before
+    // holding the active-low card switch off. This also works on a cold boot.
+    gpio_set_level(CARD_POWER_ENABLE, 1);
+    vTaskDelay(pdMS_TO_TICKS(40));
     gpio_set_level(CARD_POWER_ENABLE, 0);
     vTaskDelay(pdMS_TO_TICKS(50));
     *host = (sdmmc_host_t)SDMMC_HOST_DEFAULT();
     host->slot = SDMMC_HOST_SLOT_0;
-    host->max_freq_khz = 10000;
+    host->max_freq_khz = SDMMC_FREQ_HIGHSPEED;
     host->pwr_ctrl_handle = power;
     host->dma_aligned_buffer = dma_buffer;
-    host->unaligned_multi_block_rw_max_chunk_size = 1;
+    host->unaligned_multi_block_rw_max_chunk_size = CARD_DMA_BUFFER_SIZE / 512;
     host->check_buffer_alignment = card_buffer_aligned;
+    host->do_transaction = card_transaction;
     return ESP_OK;
 }
 
@@ -123,6 +146,7 @@ esp_err_t sd_storage_mount(void)
         if (err == ESP_OK) {
             card = mounted;
             ESP_LOGI(TAG, "TF mounted at %s", BSP_SD_MOUNT_POINT);
+            sdmmc_card_print_info(stdout, card);
             return ESP_OK;
         }
         ESP_LOGW(TAG, "Mount TF failed: %s, PSRAM free %u, internal free %u",

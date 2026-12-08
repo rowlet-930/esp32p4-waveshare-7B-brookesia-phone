@@ -11,6 +11,9 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 option(PHONE_LCD_PARTIAL_BUFFER_PSRAM "Prefer PSRAM for the MIPI DSI partial LVGL draw buffer" ON)
 project(esp_brookesia_demo VERSION 1.0.1)
 
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/hosted_psram_rx.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/nor_erase_batch.cmake")
+
 if(PHONE_LCD_PARTIAL_BUFFER_PSRAM)
     # Override only the partial buffer allocation without modifying the managed component.
     idf_component_get_property(adapter_lib espressif__esp_lvgl_adapter COMPONENT_LIB)

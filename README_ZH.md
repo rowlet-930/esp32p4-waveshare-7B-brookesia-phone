@@ -4,7 +4,7 @@
 
 基于 **微雪 ESP32-P4-WIFI6-Touch-LCD-7B**（1024×600 MIPI DSI 屏 + GT911 触摸 + 板载 ESP32-C6 SDIO Wi-Fi 6 + OV5647 MIPI CSI 摄像头）二次开发的手机风格多媒体终端固件。
 
-基于 **ESP-IDF 5.5+** 与 **LVGL 9.5.0** 构建。
+基于 **ESP-IDF 5.5.6** 与 **LVGL 9.5.0** 构建。
 
 ## 主要功能
 
@@ -71,3 +71,6 @@ curl.exe --fail-with-body -H "Content-Type: application/octet-stream" --data-bin
 - 本项目 `main/` 下的二次开发代码采用 **MIT 协议**（详见 [LICENSE](LICENSE)）。
 - `components/brookesia_core` 与 `components/brookesia_app_squareline_demo` 保留原 **Apache-2.0 协议**（详见 `components/brookesia_core/license.txt`）。
 - `main/assets/phone_settings_font.c` 衍生自 Noto Sans SC，遵循 **SIL OFL 1.1 协议**（详见 `main/assets/NotoSansSC-OFL.txt`）。
+
+
+TF 多扇区 DMA、HTTP 传输与 NOR 批量擦除的实现和复测方法见[存储提速说明](docs/storage-performance.md)。优化覆盖层以 ESP-IDF 5.5.6 为验证基线。
